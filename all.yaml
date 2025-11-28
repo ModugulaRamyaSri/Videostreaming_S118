@@ -1,0 +1,161 @@
+# ---------------------------------------------------
+# PostgreSQL Deployment
+# ---------------------------------------------------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streamflix-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: streamflix-db
+  template:
+    metadata:
+      labels:
+        app: streamflix-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "streamflix"
+            - name: POSTGRES_USER
+              value: "streamflix"
+            - name: POSTGRES_PASSWORD
+              value: "streamflix_password"
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: postgres-storage
+          emptyDir: {}  # Change to Persistent Volume later for real deployment
+
+---
+# PostgreSQL Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: streamflix-db
+spec:
+  selector:
+    app: streamflix-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+  type: ClusterIP
+
+# ---------------------------------------------------
+# Backend (Spring Boot) Deployment
+# ---------------------------------------------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streamflix-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: streamflix-backend
+  template:
+    metadata:
+      labels:
+        app: streamflix-backend
+    spec:
+      containers:
+        - name: backend
+          image: 2300031660/streamflix-backend
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "prod"
+            - name: DATABASE_URL
+              value: "jdbc:postgresql://streamflix-db:5432/streamflix"
+            - name: DATABASE_USERNAME
+              value: "streamflix"
+            - name: DATABASE_PASSWORD
+              value: "streamflix_password"
+
+---
+# Backend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: streamflix-backend
+spec:
+  selector:
+    app: streamflix-backend
+  ports:
+    - name: backend
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+
+# ---------------------------------------------------
+# Frontend (React) Deployment
+# ---------------------------------------------------
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streamflix-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: streamflix-frontend
+  template:
+    metadata:
+      labels:
+        app: streamflix-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: streamflix-frontend:latest   # change if pushed to DockerHub
+          ports:
+            - containerPort: 80
+          env:
+            - name: REACT_APP_API_URL
+              value: "http://streamflix-backend:8080"
+
+---
+# Frontend Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: streamflix-frontend
+spec:
+  selector:
+    app: streamflix-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+  type: LoadBalancer  # Use NodePort if using Minikube
+
+# ---------------------------------------------------
+# Optional Ingress (use if you want domain routing)
+# ---------------------------------------------------
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: streamflix-ingress
+spec:
+  rules:
+    - host: streamflix.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: streamflix-frontend
+                port:
+                  number: 80

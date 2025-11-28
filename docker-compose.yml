@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  # React Frontend
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: streamflix-frontend
+    ports:
+      - "4000:80"
+    networks:
+      - streamflix-network
+    depends_on:
+      - backend
+    environment:
+      - REACT_APP_API_URL=http://backend:8080
+
+  # Spring Boot Backend
+  backend:
+    image: 2300031660/streamflix-backend
+    container_name: streamflix-backend
+    ports:
+      - "9001:8080"
+    networks:
+      - streamflix-network
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - DATABASE_URL=jdbc:postgresql://db:5432/streamflix
+      - DATABASE_USERNAME=streamflix
+      - DATABASE_PASSWORD=streamflix_password
+    depends_on:
+      - db
+
+  # PostgreSQL Database
+  db:
+    image: 2300031660/streamflix-backend
+    container_name: streamflix-db
+    ports:
+      - "5450:5432"
+    networks:
+      - streamflix-network
+    environment:
+      - POSTGRES_DB=streamflix
+      - POSTGRES_USER=streamflix
+      - POSTGRES_PASSWORD=streamflix_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+networks:
+  streamflix-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
